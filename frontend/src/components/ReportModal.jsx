@@ -40,7 +40,13 @@ export default function ReportModal({
   preselectedCoords,
   onSuccess,
 }) {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
+  const isPhedOfficer = user && (user.role === 'authority' || user.role === 'admin');
+  const isContributor = !isPhedOfficer;
+  const isBanned = isContributor && Boolean(user?.is_banned);
+  const falseReportCount = user?.false_report_count || 0;
+  const warningCount = user?.warning_count || falseReportCount;
+  const warningLevel = user?.warning_level || (isBanned ? 'banned' : falseReportCount >= 2 ? 'final_warning' : falseReportCount === 1 ? 'warning' : 'none');
 
   const [sourceMode, setSourceMode] = useState('existing'); // 'existing' | 'new'
   const [selectedSourceId, setSelectedSourceId] = useState('');
@@ -77,9 +83,42 @@ export default function ReportModal({
   const [selectedVisuals, setSelectedVisuals] = useState(['turbid_muddy']);
   const [notes, setNotes] = useState('');
   const [photoFile, setPhotoFile] = useState(null);
+  const [photoCoords, setPhotoCoords] = useState(null);
+  const [geoStatus, setGeoStatus] = useState('idle'); // idle | locating | ready | denied | unavailable
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  // Refresh false-report standing when the modal opens.
+  useEffect(() => {
+    if (!isOpen || !refreshUser) return;
+    refreshUser();
+  }, [isOpen, refreshUser]);
+
+  // Capture the device location so the evidence photo is geotagged even when
+  // the image itself has no EXIF GPS. The backend prefers EXIF, then this.
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!navigator.geolocation) {
+      setGeoStatus('unavailable');
+      return;
+    }
+    setGeoStatus('locating');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setPhotoCoords({
+          latitude: Number(pos.coords.latitude.toFixed(6)),
+          longitude: Number(pos.coords.longitude.toFixed(6)),
+        });
+        setGeoStatus('ready');
+      },
+      () => {
+        setPhotoCoords(null);
+        setGeoStatus('denied');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -156,7 +195,7 @@ export default function ReportModal({
     setError('');
 
     try {
-      if (!photoFile) {
+      if (!photoFile && !isPhedOfficer) {
         throw new Error('Please upload an image of the water source or test reading before submitting.');
       }
 
@@ -204,6 +243,10 @@ export default function ReportModal({
       if (photoFile) {
         formData.append('photo', photoFile);
       }
+      if (photoCoords) {
+        formData.append('photo_latitude', photoCoords.latitude);
+        formData.append('photo_longitude', photoCoords.longitude);
+      }
 
       const result = await apiFetch('/reports', {
         method: 'POST',
@@ -240,6 +283,21 @@ export default function ReportModal({
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-center gap-2 font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               {error}
+            </div>
+          )}
+
+          {/* Simple warning for normal contributors (not PHED officers) */}
+          {!isPhedOfficer && user && (isBanned || falseReportCount > 0) && (
+            <div
+              className={`p-3 rounded-xl border text-xs font-medium ${
+                isBanned || warningLevel === 'final_warning'
+                  ? 'bg-red-50 border-red-200 text-red-800'
+                  : 'bg-amber-50 border-amber-200 text-amber-800'
+              }`}
+            >
+              {isBanned
+                ? 'Your account has been restricted from submitting reports because it reached 3 confirmed false reports. Contact the PHED administrator to appeal.'
+                : `Warning: you have ${falseReportCount} confirmed false report${falseReportCount === 1 ? '' : 's'} (${warningCount} strike${warningCount === 1 ? '' : 's'}). 3 confirmed false reports can restrict your ability to submit reports.`}
             </div>
           )}
 
@@ -596,53 +654,87 @@ export default function ReportModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className={`grid grid-cols-1 gap-3 ${isPhedOfficer ? '' : 'sm:grid-cols-2'}`}>
             <div>
               <label className="block font-bold text-slate-700 mb-1">Observation Notes / Field Remarks</label>
               <textarea
-                rows={3}
+                rows={isPhedOfficer ? 5 : 3}
                 placeholder="Describe water appearance, smell, test kit observation, or household illness details..."
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300"
               />
             </div>
-            <div className="space-y-2">
-              <label className="block font-bold text-slate-700">
-                Attach Field Test / Water Photo (FR3) <span className="text-red-600">* Required</span>
-              </label>
-              <input
-                type="file"
-                required
-                accept="image/*"
-                onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
-                className="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-semibold hover:file:bg-sky-100 border border-slate-300 rounded-lg p-1"
-              />
-              {!photoFile && (
-                <p className="text-[11px] text-amber-700 font-medium">
-                  * Photo evidence is mandatory to submit a report.
-                </p>
-              )}
-              {!user && (
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <input
-                    type="text"
-                    placeholder="Your Name (Optional)"
-                    value={reporterName}
-                    onChange={(e) => setReporterName(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Phone (Optional)"
-                    value={reporterPhone}
-                    onChange={(e) => setReporterPhone(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300"
-                  />
+            {!isPhedOfficer && (
+              <div className="space-y-2">
+                <label className="block font-bold text-slate-700">
+                  Attach Field Test / Water Photo (FR3) <span className="text-red-600">* Required</span>
+                </label>
+                <input
+                  type="file"
+                  required
+                  accept="image/*"
+                  onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
+                  className="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-semibold hover:file:bg-sky-100 border border-slate-300 rounded-lg p-1"
+                />
+                {!photoFile && (
+                  <p className="text-[11px] text-amber-700 font-medium">
+                    * Photo evidence is mandatory to submit a report.
+                  </p>
+                )}
+                <div className="text-[11px] leading-relaxed">
+                  {geoStatus === 'ready' && photoCoords && (
+                    <p className="text-emerald-700 font-semibold">
+                      GPS geotag captured: {photoCoords.latitude}, {photoCoords.longitude}
+                    </p>
+                  )}
+                  {geoStatus === 'locating' && (
+                    <p className="text-sky-700 font-medium">Capturing device GPS for the geotag…</p>
+                  )}
+                  {geoStatus === 'denied' && (
+                    <p className="text-amber-700 font-medium">
+                      Location permission denied — the photo will be tagged with the selected source
+                      coordinates (fallback). Allow location for a precise geotag.
+                    </p>
+                  )}
+                  {geoStatus === 'unavailable' && (
+                    <p className="text-amber-700 font-medium">
+                      Device location unavailable — using the selected source coordinates (fallback).
+                    </p>
+                  )}
                 </div>
-              )}
-            </div>
+                {!user && (
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <input
+                      type="text"
+                      placeholder="Your Name (Optional)"
+                      value={reporterName}
+                      onChange={(e) => setReporterName(e.target.value)}
+                      className="bg-white px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-900 placeholder:text-slate-400"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Phone (Optional)"
+                      value={reporterPhone}
+                      onChange={(e) => setReporterPhone(e.target.value)}
+                      className="bg-white px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-900 placeholder:text-slate-400"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
+
+          {isPhedOfficer && (
+            <div className="rounded-xl border border-sky-200 bg-sky-50 p-3.5 text-sky-950">
+              <div className="font-bold">PHED officer submission</div>
+              <p className="text-[11px] text-sky-800 mt-0.5">
+                Photo evidence is not required for PHED officer field or laboratory entries.
+                Your report will be recorded as an officer-verified submission and scored
+                against BIS IS 10500:2012.
+              </p>
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
             <button
@@ -654,7 +746,7 @@ export default function ReportModal({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || isBanned}
               className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-md disabled:opacity-50"
             >
               {submitting ? 'Calculating Risk & Submitting...' : 'Submit Report & Calculate Risk'}

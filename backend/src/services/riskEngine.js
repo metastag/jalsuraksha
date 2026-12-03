@@ -222,7 +222,7 @@ function calculateSourceAggregateRisk(reports, currentSourceStatus = 'reported')
       weight *= 1.35;
       hasVerifiedReport = true;
     }
-    if (rep.report_type === 'test_reading' || rep.reporter_role === 'tester' || rep.reporter_role === 'authority') {
+    if (rep.report_type === 'test_reading' || rep.reporter_role === 'tester' || rep.reporter_role === 'ngo' || rep.reporter_role === 'authority') {
       weight *= 1.25;
       hasStructuredTest = true;
     }

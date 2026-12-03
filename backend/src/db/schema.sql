@@ -4,13 +4,40 @@
 CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
     name VARCHAR(120) NOT NULL,
-    email VARCHAR(160) UNIQUE NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    phone VARCHAR(25),
-    role VARCHAR(30) NOT NULL DEFAULT 'citizen' CHECK (role IN ('citizen', 'tester', 'authority', 'admin')),
+    email VARCHAR(160) UNIQUE,
+    password_hash VARCHAR(255),
+    phone VARCHAR(15) UNIQUE NOT NULL,
+    role VARCHAR(30) NOT NULL DEFAULT 'citizen' CHECK (role IN ('citizen', 'tester', 'ngo', 'authority', 'admin')),
     jurisdiction VARCHAR(120) DEFAULT 'Gautam Buddha Nagar (Greater Noida)',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    false_report_count INTEGER NOT NULL DEFAULT 0,
+    warning_count INTEGER NOT NULL DEFAULT 0,
+    is_banned BOOLEAN NOT NULL DEFAULT FALSE,
+    banned_at TIMESTAMP WITH TIME ZONE,
+    ban_reason TEXT
+);
+
+-- Account standing for normal contributors (citizens, testers, NGOs).
+-- PHED officers (authority/admin) are never banned by this mechanism.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS false_report_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS warning_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_reason TEXT;
+
+-- Phone + OTP authentication (India-only, +91). Only a bcrypt hash of the OTP is stored.
+CREATE TABLE IF NOT EXISTS phone_otps (
+    id SERIAL PRIMARY KEY,
+    phone VARCHAR(15) NOT NULL,
+    otp_hash VARCHAR(255) NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    consumed BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE INDEX IF NOT EXISTS idx_phone_otps_phone ON phone_otps (phone, created_at DESC);
+
 
 CREATE TABLE IF NOT EXISTS water_sources (
     id SERIAL PRIMARY KEY,
@@ -49,14 +76,38 @@ CREATE TABLE IF NOT EXISTS reports (
     visual_issues JSONB DEFAULT '[]'::jsonb,
     notes TEXT,
     photo_url VARCHAR(255),
+    photo_latitude NUMERIC(9, 6),
+    photo_longitude NUMERIC(9, 6),
+    photo_geotag_source VARCHAR(30) CHECK (photo_geotag_source IN ('exif', 'client', 'source_fallback', 'none')),
+    photo_taken_at TIMESTAMP WITH TIME ZONE,
     calculated_report_risk NUMERIC(5, 2) DEFAULT 0,
     verification_status VARCHAR(30) NOT NULL DEFAULT 'pending' CHECK (verification_status IN ('pending', 'verified', 'rejected', 'resolved')),
     verified_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     authority_remark TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    is_false_report BOOLEAN NOT NULL DEFAULT FALSE,
+    false_marked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    false_marked_at TIMESTAMP WITH TIME ZONE
 );
 
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS is_false_report BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS false_marked_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS false_marked_at TIMESTAMP WITH TIME ZONE;
+
 CREATE INDEX IF NOT EXISTS idx_reports_source_id ON reports (source_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_reports_false_report ON reports (user_id, is_false_report);
+
+-- Audit trail for warnings and bans issued to normal contributors.
+CREATE TABLE IF NOT EXISTS user_warnings (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    report_id INTEGER REFERENCES reports(id) ON DELETE SET NULL,
+    reason TEXT,
+    strike_count INTEGER NOT NULL DEFAULT 0,
+    is_ban BOOLEAN NOT NULL DEFAULT FALSE,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE IF NOT EXISTS alerts (
     id SERIAL PRIMARY KEY,
@@ -73,3 +124,8 @@ CREATE TABLE IF NOT EXISTS alerts (
 );
 
 CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts (status, created_at DESC);
+
+-- Contributor warning and ban support (citizen / tester / NGO reporters only).
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email));
+CREATE INDEX IF NOT EXISTS idx_users_ban_status ON users (is_banned);
+CREATE INDEX IF NOT EXISTS idx_reports_false_user ON reports (user_id, is_false_report);

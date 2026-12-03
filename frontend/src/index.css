@@ -41,3 +41,44 @@
 .marker-user-pulse {
   animation: pulse-ring-user 2s infinite;
 }
+
+/* Print only the laboratory report when "Print / Save PDF" is used. */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .lab-report-print,
+  .lab-report-print * {
+    visibility: visible !important;
+  }
+
+  .lab-report-print {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .lab-report-print .no-print {
+    display: none !important;
+  }
+
+  .lab-report-print table,
+  .lab-report-print tr,
+  .lab-report-print section {
+    break-inside: avoid;
+  }
+}

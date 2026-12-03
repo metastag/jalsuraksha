@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const exifr = require('exifr');
 const db = require('../config/db');
 const { optionalAuth } = require('../middleware/auth');
 const { evaluateSingleReport, calculateSourceAggregateRisk } = require('../services/riskEngine');
@@ -101,6 +102,14 @@ router.post('/', optionalAuth, upload.single('photo'), async (req, res) => {
       visual_issues = JSON.parse(visual_issues);
     }
 
+    // PHED authority accounts verify evidence; they do not submit citizen/tester reports.
+    if (req.user && (req.user.role === 'authority' || req.user.role === 'admin')) {
+      return res.status(403).json({
+        error:
+          'PHED officers verify reports and evidence. Report submission is available to citizens, field testers and NGO partners.',
+      });
+    }
+
     let targetSource = null;
 
     // 1. If reporting a brand new water source on the map (FR2)
@@ -139,11 +148,54 @@ router.post('/', optionalAuth, upload.single('photo'), async (req, res) => {
     const effectiveRole = req.user ? req.user.role : 'citizen';
     const effectiveName = req.user ? req.user.name : (reporter_name || 'Anonymous Citizen');
     const photoUrl = req.file ? `/uploads/${req.file.filename}` : (req.body.photo_url || null);
+    const canSubmitWithoutPhoto = effectiveRole === 'authority' || effectiveRole === 'admin';
 
-    if (!photoUrl) {
+    if (!photoUrl && !canSubmitWithoutPhoto) {
       return res.status(400).json({
         error: 'An image upload is required to submit a water contamination report.',
       });
+    }
+
+    // Geotag the uploaded evidence:
+    //   1. EXIF GPS embedded in the image (most trustworthy)
+    //   2. Browser geolocation captured at submission time
+    //   3. The selected water source coordinates (clearly labelled fallback)
+    let photoLatitude = null;
+    let photoLongitude = null;
+    let photoGeotagSource = 'none';
+    let photoTakenAt = null;
+
+    if (req.file) {
+      try {
+        const gps = await exifr.gps(req.file.path);
+        if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {
+          photoLatitude = gps.latitude;
+          photoLongitude = gps.longitude;
+          photoGeotagSource = 'exif';
+        }
+        const meta = await exifr.parse(req.file.path, ['DateTimeOriginal']);
+        if (meta && meta.DateTimeOriginal) {
+          photoTakenAt = meta.DateTimeOriginal;
+        }
+      } catch (exifErr) {
+        // Format without readable EXIF (PNG/WebP/etc.) -> fall through.
+      }
+
+      if (photoLatitude === null && req.body.photo_latitude && req.body.photo_longitude) {
+        const clientLat = parseFloat(req.body.photo_latitude);
+        const clientLng = parseFloat(req.body.photo_longitude);
+        if (Number.isFinite(clientLat) && Number.isFinite(clientLng)) {
+          photoLatitude = clientLat;
+          photoLongitude = clientLng;
+          photoGeotagSource = 'client';
+        }
+      }
+
+      if (photoLatitude === null) {
+        photoLatitude = Number(targetSource.latitude);
+        photoLongitude = Number(targetSource.longitude);
+        photoGeotagSource = 'source_fallback';
+      }
     }
 
     // 2. Evaluate single report risk against BIS IS 10500 & symptom rules
@@ -162,9 +214,10 @@ router.post('/', optionalAuth, upload.single('photo'), async (req, res) => {
       `INSERT INTO reports (
          source_id, user_id, reporter_name, reporter_phone, reporter_role,
          report_type, test_parameters, symptom_data, visual_issues,
-         notes, photo_url, calculated_report_risk, verification_status
+         notes, photo_url, photo_latitude, photo_longitude, photo_geotag_source,
+         photo_taken_at, calculated_report_risk, verification_status
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        RETURNING *`,
       [
         targetSource.id,
@@ -178,6 +231,10 @@ router.post('/', optionalAuth, upload.single('photo'), async (req, res) => {
         JSON.stringify(visual_issues || []),
         notes || '',
         photoUrl,
+        photoLatitude,
+        photoLongitude,
+        photoGeotagSource,
+        photoTakenAt,
         singleEval.score,
         initialVerification,
       ]

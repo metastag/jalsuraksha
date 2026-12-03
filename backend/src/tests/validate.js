@@ -92,9 +92,9 @@ async function runValidationSuite() {
     record(
       'TC-03',
       'Fetch Greater Noida Water Sources Feed (FR7)',
-      'HTTP 200 & 12 seeded sources',
+      'HTTP 200 & 16 seeded sources',
       `HTTP ${tc3.status}, count=${tc3.data.sources?.length}`,
-      tc3.status === 200 && tc3.data.sources?.length === 12,
+      tc3.status === 200 && tc3.data.sources?.length === 16,
       tc3.durationMs
     );
 
@@ -113,21 +113,31 @@ async function runValidationSuite() {
       tc4.durationMs
     );
 
-    // TC-05: Role-Based Login (Citizen & PHED Authority) (FR1)
-    const citizenLogin = await requestJson(baseUrl, 'POST', '/api/auth/login', {
-      email: 'citizen@jalsuraksha.in',
-      password: 'password123',
+    // TC-05: Phone + OTP authentication (Citizen & PHED Authority) (FR1)
+    const citizenOtpReq = await requestJson(baseUrl, 'POST', '/api/auth/request-otp', {
+      phone: '9810452101',
     });
-    const authLogin = await requestJson(baseUrl, 'POST', '/api/auth/login', {
-      email: 'authority@jalsuraksha.in',
-      password: 'password123',
+    const authorityOtpReq = await requestJson(baseUrl, 'POST', '/api/auth/request-otp', {
+      phone: '9910403000',
+    });
+    const citizenLogin = await requestJson(baseUrl, 'POST', '/api/auth/verify-otp', {
+      phone: '9810452101',
+      otp: citizenOtpReq.data.dev_otp,
+    });
+    const authLogin = await requestJson(baseUrl, 'POST', '/api/auth/verify-otp', {
+      phone: '9910403000',
+      otp: authorityOtpReq.data.dev_otp,
     });
     record(
       'TC-05',
-      'Role-Based Authentication & JWT Issuance (FR1)',
-      'HTTP 200 with valid role tokens',
-      `Citizen=${citizenLogin.data.user?.role}, Authority=${authLogin.data.user?.role}`,
-      citizenLogin.status === 200 && authLogin.status === 200 && authLogin.data.user?.role === 'authority',
+      'Phone + OTP Authentication & JWT Issuance (FR1)',
+      'HTTP 200 for OTP request & verify with valid role tokens',
+      `OTP requests: citizen=${citizenOtpReq.status}, authority=${authorityOtpReq.status}; roles: citizen=${citizenLogin.data.user?.role}, authority=${authLogin.data.user?.role}`,
+      citizenOtpReq.status === 200 &&
+        authorityOtpReq.status === 200 &&
+        citizenLogin.status === 200 &&
+        authLogin.status === 200 &&
+        authLogin.data.user?.role === 'authority',
       citizenLogin.durationMs
     );
 
@@ -189,6 +199,24 @@ async function runValidationSuite() {
       `HTTP ${tc8.status}, Status=${tc8.data.source?.status}, Risk=${tc8.data.source?.risk_score} (${tc8.data.source?.risk_level})`,
       tc8.status === 200 && tc8.data.source?.status === 'resolved' && tc8.data.source?.risk_level === 'low',
       tc8.durationMs
+    );
+
+    // TC-09: Officer dashboard is protected from anonymous users and non-officers
+    const tc9Anonymous = await requestJson(baseUrl, 'GET', '/api/authority/stats');
+    const tc9Citizen = await requestJson(
+      baseUrl,
+      'GET',
+      '/api/authority/stats',
+      null,
+      citizenLogin.data.token
+    );
+    record(
+      'TC-09',
+      'Officer Dashboard RBAC: anonymous & citizen access blocked',
+      'HTTP 401 anonymous, HTTP 403 citizen',
+      `Anonymous=${tc9Anonymous.status}, Citizen=${tc9Citizen.status}`,
+      tc9Anonymous.status === 401 && tc9Citizen.status === 403,
+      tc9Citizen.durationMs
     );
 
     // Re-seed database at the end so initial demo state is clean
