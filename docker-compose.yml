@@ -10,7 +10,7 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U jalsuraksha -d water_portal_db"]
       interval: 5s
@@ -38,6 +38,16 @@ services:
       DB_NAME: water_portal_db
       JWT_SECRET: g315_water_portal_capstone_secret_2026
       SMTP_MOCK: "true"
+      SMS_MOCK: "true"
+      OTP_DEBUG: "true"
+      # Real SMS (see docs/SMS_SETUP.md): set SMS_MOCK=false, OTP_DEBUG=false and:
+      # SMS_API_URL: "https://control.msg91.com/api/v5/otp?template_id=YOUR_TEMPLATE&mobile={{phone}}&otp={{otp}}"
+      # SMS_API_KEY: "YOUR_AUTH_KEY"
+      # Firebase Phone Auth (see docs/SMS_SETUP.md)
+      FIREBASE_PROJECT_ID: "login-a402e"
+      FIREBASE_API_KEY: "AIzaSyCGsCnPzPpswoRXc2zcJP74UGGPSxkAh4s"
+      FIREBASE_AUTH_DOMAIN: "login-a402e.firebaseapp.com"
+      FIREBASE_APP_ID: "1:871572641197:web:c5bb74dfd0a69db0727d24"
     volumes:
       - uploads_data:/app/backend/uploads
 

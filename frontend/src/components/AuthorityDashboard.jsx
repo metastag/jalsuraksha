@@ -11,39 +11,60 @@ import {
   MapPin,
   RefreshCw,
   Search,
+  Download,
+  FileText,
+  Image as ImageIcon,
+  FileDown,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import LabReportModal from './LabReportModal';
 
 export default function AuthorityDashboard({
   sources,
   onRefreshData,
   onSelectSourceOnMap,
 }) {
-  const { user, quickDemoSwitch } = useAuth();
+  const { user } = useAuth();
   const [stats, setStats] = useState(null);
   const [alerts, setAlerts] = useState([]);
   const [reports, setReports] = useState([]);
-  const initialSubTab = new URLSearchParams(window.location.search).get('subtab') || 'alerts';
-  const [subTab, setSubTab] = useState(initialSubTab); // 'alerts' | 'sources' | 'reports'
+  const [files, setFiles] = useState([]);
+  const initialSubTab = new URLSearchParams(window.location.search).get('subtab') || 'reports';
+  const [subTab, setSubTab] = useState(initialSubTab); // 'alerts' | 'sources' | 'reports' | 'files'
   const [statusFilter, setStatusFilter] = useState('all');
   const [reportSearch, setReportSearch] = useState('');
   const [reportStatusFilter, setReportStatusFilter] = useState('all');
   const [remarkInputs, setRemarkInputs] = useState({});
   const [actionMessage, setActionMessage] = useState('');
+  const [selectedLabReport, setSelectedLabReport] = useState(null);
 
   const canAct = user && (user.role === 'authority' || user.role === 'admin');
 
+  const getLabReportMeta = (report) => {
+    try {
+      const params =
+        typeof report.test_parameters === 'string'
+          ? JSON.parse(report.test_parameters || '{}')
+          : report.test_parameters || {};
+      return params.lab_report || null;
+    } catch {
+      return null;
+    }
+  };
+
   const loadDashboard = async () => {
     try {
-      const [st, al, rp] = await Promise.all([
+      const [st, al, rp, fl] = await Promise.all([
         apiFetch('/authority/stats'),
         apiFetch('/authority/alerts'),
         apiFetch('/reports'),
+        apiFetch('/authority/files'),
       ]);
       setStats(st);
       setAlerts(al.alerts || []);
       setReports(rp.reports || []);
+      setFiles(fl.files || []);
     } catch (err) {
       console.error('Failed to load dashboard data:', err);
     }
@@ -82,16 +103,62 @@ export default function AuthorityDashboard({
     }
   };
 
-  const handleVerifyReport = async (reportId, verification_status) => {
+  const handleVerifyReport = async (reportId, verification_status, is_false_report = false) => {
     try {
       const authority_remark = remarkInputs[`rep_${reportId}`] || undefined;
-      await apiFetch(`/authority/reports/${reportId}/verify`, {
+      const data = await apiFetch(`/authority/reports/${reportId}/verify`, {
         method: 'PATCH',
-        body: JSON.stringify({ verification_status, authority_remark }),
+        body: JSON.stringify({ verification_status, authority_remark, is_false_report }),
       });
-      setActionMessage(`Report #${reportId} marked as ${verification_status}.`);
+      const standing = data.user_ban_status?.message ? ` ${data.user_ban_status.message}` : '';
+      setActionMessage(`Report #${reportId} marked as ${verification_status}.${standing}`);
       await loadDashboard();
       onRefreshData();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const downloadEvidence = async (file) => {
+    try {
+      const token = localStorage.getItem('jalsuraksha_token');
+      const res = await fetch(`/api/authority/files/${file.id}/download`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        throw new Error('Download failed. The file may be missing on the server.');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const ext = (file.photo_url || '').split('.').pop() || 'jpg';
+      a.href = url;
+      a.download = `${file.source_code || 'source'}-report-${file.id}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const downloadEvidenceIndex = async () => {
+    try {
+      const token = localStorage.getItem('jalsuraksha_token');
+      const res = await fetch('/api/authority/files/export', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error('CSV export failed.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'jalsuraksha-evidence-index.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
     } catch (err) {
       alert(err.message);
     }
@@ -128,26 +195,6 @@ export default function AuthorityDashboard({
 
   return (
     <div className="max-w-[1500px] mx-auto p-5 space-y-6">
-      {/* Top Role Banner if user is not logged in as Authority/Admin */}
-      {!canAct && (
-        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
-          <div className="flex items-center gap-2.5">
-            <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0" />
-            <div>
-              <strong>Read-Only Public Transparency Mode:</strong> You are currently viewing the PHED Dashboard as{' '}
-              <span className="font-bold uppercase">{user ? user.role : 'Anonymous Citizen'}</span>. Switch to the{' '}
-              <strong>PHED Officer</strong> role to verify reports, acknowledge alerts, and update source treatment status.
-            </div>
-          </div>
-          <button
-            onClick={() => quickDemoSwitch('authority')}
-            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold shadow"
-          >
-            Switch to PHED Authority Role (1-Click)
-          </button>
-        </div>
-      )}
-
       {actionMessage && (
         <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between">
           <span>{actionMessage}</span>
@@ -229,7 +276,17 @@ export default function AuthorityDashboard({
                 : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
             }`}
           >
-            3. Report Verification & Moderation Queue ({reports.length})
+            3. Reports & Lab Records ({reports.length})
+          </button>
+          <button
+            onClick={() => setSubTab('files')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+              subTab === 'files'
+                ? 'bg-slate-900 text-white shadow'
+                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            4. Test Files & Evidence ({files.length})
           </button>
         </div>
 
@@ -426,6 +483,19 @@ export default function AuthorityDashboard({
       {/* Tab 3: Citizen & Tester Report Verification & Moderation Queue */}
       {subTab === 'reports' && (
         <div className="space-y-4">
+          <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-sky-950">
+            <FileText className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-bold">Official laboratory reports are available here.</div>
+              <div className="text-sky-800 mt-0.5">
+                Reports marked with a <strong>View Lab Report</strong> action include the accredited
+                laboratory format, sample chain-of-custody details, IS 10500:2012 test methods,
+                parameter limits, conclusions and authorised signatories. Field evidence is shown in
+                the <strong>Geotagged Evidence</strong> column with its GPS coordinates and source.
+              </div>
+            </div>
+          </div>
+
           {/* Search Bar & Status Filter Controls */}
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
             <div className="relative flex-1 min-w-[260px]">
@@ -465,15 +535,16 @@ export default function AuthorityDashboard({
                   <th className="p-3.5">Report & Source</th>
                   <th className="p-3.5">Reporter & Type</th>
                   <th className="p-3.5">Findings / Notes</th>
+                  <th className="p-3.5">Geotagged Evidence</th>
                   <th className="p-3.5">Impact Score</th>
                   <th className="p-3.5">Verification Status</th>
-                  <th className="p-3.5">Moderate / Verify</th>
+                  <th className="p-3.5">Actions / Lab Report</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredReports.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-8 text-center text-slate-500 font-medium">
+                    <td colSpan={7} className="p-8 text-center text-slate-500 font-medium">
                       No reports match your search query "{reportSearch}".
                     </td>
                   </tr>
@@ -494,7 +565,68 @@ export default function AuthorityDashboard({
                         </span>
                       </td>
                       <td className="p-3.5 max-w-md">
+                        {getLabReportMeta(r) && (
+                          <span className="inline-flex items-center gap-1 mb-1 text-[10px] uppercase font-extrabold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            <FileText className="w-3 h-3" />
+                            Laboratory report
+                          </span>
+                        )}
                         <p className="text-slate-700">{r.notes}</p>
+                      </td>
+                      <td className="p-3.5">
+                        {r.photo_url ? (
+                          <div className="space-y-1.5">
+                            <a
+                              href={r.photo_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              title="Open full-size geotagged evidence"
+                            >
+                              <img
+                                src={r.photo_url}
+                                alt={`Geotagged evidence for report ${r.id}`}
+                                className="h-20 w-28 rounded-lg border border-slate-200 object-cover shadow-sm hover:ring-2 hover:ring-sky-400"
+                              />
+                            </a>
+                            {r.photo_latitude && r.photo_longitude ? (
+                              <div className="space-y-1">
+                                <a
+                                  href={`https://www.google.com/maps?q=${r.photo_latitude},${r.photo_longitude}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="block font-mono text-[10px] font-bold text-sky-700 underline"
+                                >
+                                  {Number(r.photo_latitude).toFixed(5)},{' '}
+                                  {Number(r.photo_longitude).toFixed(5)}
+                                </a>
+                                <span
+                                  className={`inline-block text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${
+                                    r.photo_geotag_source === 'exif'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : r.photo_geotag_source === 'client'
+                                      ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                                  }`}
+                                >
+                                  {r.photo_geotag_source === 'source_fallback'
+                                    ? 'source fallback'
+                                    : r.photo_geotag_source || 'geotag'}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-[10px] text-slate-400">No GPS tag</span>
+                            )}
+                            <div className="text-[10px] font-semibold text-sky-700">
+                              Click image to enlarge
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">
+                            {getLabReportMeta(r)
+                              ? 'Lab report — no field photo'
+                              : 'No photo attached'}
+                          </span>
+                        )}
                       </td>
                       <td className="p-3.5 font-extrabold text-slate-900">
                         {r.calculated_report_risk}/100
@@ -515,7 +647,16 @@ export default function AuthorityDashboard({
                         </span>
                       </td>
                       <td className="p-3.5">
-                        <div className="flex gap-1.5">
+                        <div className="flex flex-wrap gap-1.5">
+                          {getLabReportMeta(r) && (
+                            <button
+                              onClick={() => setSelectedLabReport(r)}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-semibold"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              View Lab Report
+                            </button>
+                          )}
                           <button
                             disabled={!canAct}
                             onClick={() => handleVerifyReport(r.id, 'verified')}
@@ -525,11 +666,21 @@ export default function AuthorityDashboard({
                           </button>
                           <button
                             disabled={!canAct}
-                            onClick={() => handleVerifyReport(r.id, 'rejected')}
+                            onClick={() => handleVerifyReport(r.id, 'rejected', false)}
                             className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold disabled:opacity-40"
                           >
-                            Reject Spam
+                            Reject
                           </button>
+                          {r.reporter_role !== 'authority' && r.reporter_role !== 'admin' && (
+                            <button
+                              disabled={!canAct}
+                              onClick={() => handleVerifyReport(r.id, 'rejected', true)}
+                              className="px-2.5 py-1 rounded-lg bg-red-800 hover:bg-red-700 text-white font-semibold disabled:opacity-40"
+                              title="Counts as a confirmed false report. 3 strikes restricts this contributor."
+                            >
+                              Mark False + Reject
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -540,6 +691,140 @@ export default function AuthorityDashboard({
           </div>
         </div>
       )}
+
+      {/* Tab 4: Water-testing evidence files uploaded by citizens, testers and NGOs */}
+      {subTab === 'files' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
+            <div>
+              <div className="font-bold text-slate-800 flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-sky-600" />
+                Water Testing Files & Evidence
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                Every photo uploaded by a citizen, field tester or NGO partner. Officers can download
+                individual files or the full CSV index to their local machine.
+              </div>
+            </div>
+            <button
+              onClick={downloadEvidenceIndex}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              Export CSV Index
+            </button>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px]">
+                  <th className="p-3.5">Report & Source</th>
+                  <th className="p-3.5">Uploaded By</th>
+                  <th className="p-3.5">Type / Findings</th>
+                  <th className="p-3.5">Photo Geotag</th>
+                  <th className="p-3.5">Date</th>
+                  <th className="p-3.5">Status</th>
+                  <th className="p-3.5">Download</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {files.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-slate-500 font-medium">
+                      No evidence files uploaded yet. Submit a report with a photo to see it here.
+                    </td>
+                  </tr>
+                ) : (
+                  files.map((f) => (
+                    <tr key={f.id} className="hover:bg-slate-50/80">
+                      <td className="p-3.5">
+                        <div className="font-mono text-[10px] font-bold text-slate-500">
+                          Report #{f.id} · {f.source_code}
+                        </div>
+                        <div className="font-bold text-slate-900">{f.source_name}</div>
+                        <div className="text-slate-500">{f.locality}</div>
+                      </td>
+                      <td className="p-3.5">
+                        <div className="font-semibold text-slate-800">{f.reporter_name}</div>
+                        <span className="inline-block mt-0.5 text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                          {f.reporter_role}
+                        </span>
+                      </td>
+                      <td className="p-3.5 max-w-md">
+                        <span className="inline-block text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">
+                          {String(f.report_type || '').replace('_', ' ')}
+                        </span>
+                        <p className="text-slate-700 mt-1 line-clamp-3">{f.notes || '—'}</p>
+                      </td>
+                      <td className="p-3.5">
+                        {f.photo_latitude && f.photo_longitude ? (
+                          <div className="space-y-1">
+                            <a
+                              href={`https://www.google.com/maps?q=${f.photo_latitude},${f.photo_longitude}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="font-mono text-[11px] text-sky-700 font-bold underline"
+                            >
+                              {Number(f.photo_latitude).toFixed(5)}, {Number(f.photo_longitude).toFixed(5)}
+                            </a>
+                            <div>
+                              <span
+                                className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border ${
+                                  f.photo_geotag_source === 'exif'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : f.photo_geotag_source === 'client'
+                                    ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                                }`}
+                              >
+                                {f.photo_geotag_source === 'source_fallback'
+                                  ? 'source fallback'
+                                  : f.photo_geotag_source}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">No geotag</span>
+                        )}
+                      </td>
+                      <td className="p-3.5 text-slate-600">
+                        {new Date(f.created_at).toLocaleString()}
+                      </td>
+                      <td className="p-3.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            f.verification_status === 'verified'
+                              ? 'bg-blue-100 text-blue-800'
+                              : f.verification_status === 'resolved'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : f.verification_status === 'rejected'
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {f.verification_status}
+                        </span>
+                      </td>
+                      <td className="p-3.5">
+                        <button
+                          onClick={() => downloadEvidence(f)}
+                          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          Download
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <LabReportModal report={selectedLabReport} onClose={() => setSelectedLabReport(null)} />
     </div>
   );
 }

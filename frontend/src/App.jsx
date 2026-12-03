@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { apiFetch } from './api/client';
 import Navbar from './components/Navbar';
 import RiskMap from './components/RiskMap';
@@ -9,6 +9,7 @@ import AuthorityDashboard from './components/AuthorityDashboard';
 import StandardsView from './components/StandardsView';
 
 function PortalContent() {
+  const { isOfficer } = useAuth();
   const urlParams = new URLSearchParams(window.location.search);
   const initialView = urlParams.get('view') || 'map';
   const initialSource = urlParams.get('source') ? Number(urlParams.get('source')) : null;
@@ -25,7 +26,7 @@ function PortalContent() {
 
   const [selectedSourceId, setSelectedSourceId] = useState(initialSource);
   const [sourceDetail, setSourceDetail] = useState(null);
-  const [reportModalOpen, setReportModalOpen] = useState(Boolean(initialModal));
+  const [reportModalOpen, setReportModalOpen] = useState(Boolean(initialModal) && !isOfficer);
   const [reportPreselectedSource, setReportPreselectedSource] = useState(null);
   const [reportPreselectedCoords, setReportPreselectedCoords] = useState(null);
   const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
@@ -34,20 +35,37 @@ function PortalContent() {
   const fetchSources = useCallback(async () => {
     try {
       const query = new URLSearchParams(filters).toString();
-      const [srcRes, statsRes] = await Promise.all([
-        apiFetch(`/sources?${query}`),
-        apiFetch('/authority/stats'),
-      ]);
+      const srcRes = await apiFetch(`/sources?${query}`);
       setSources(srcRes.sources || []);
-      setUnreadAlertsCount(statsRes?.alerts?.unread_alerts || 0);
+
+      if (isOfficer) {
+        const statsRes = await apiFetch('/authority/stats');
+        setUnreadAlertsCount(statsRes?.alerts?.unread_alerts || 0);
+      } else {
+        setUnreadAlertsCount(0);
+      }
     } catch (err) {
       console.error('Error loading sources:', err);
     }
-  }, [filters]);
+  }, [filters, isOfficer]);
 
   useEffect(() => {
     fetchSources();
   }, [fetchSources]);
+
+  // Officers only: a citizen/tester/NGO must never reach the authority dashboard.
+  useEffect(() => {
+    if (activeTab === 'dashboard' && !isOfficer) {
+      setActiveTab('map');
+    }
+  }, [activeTab, isOfficer]);
+
+  // PHED officers verify reports; they do not submit citizen or field-test reports.
+  useEffect(() => {
+    if (isOfficer && reportModalOpen) {
+      setReportModalOpen(false);
+    }
+  }, [isOfficer, reportModalOpen]);
 
   useEffect(() => {
     if (!selectedSourceId) {
@@ -60,6 +78,7 @@ function PortalContent() {
   }, [selectedSourceId]);
 
   const handleOpenReportModal = (sourceObj = null, coords = null) => {
+    if (isOfficer) return;
     setReportPreselectedSource(sourceObj);
     setReportPreselectedCoords(coords);
     setReportModalOpen(true);
@@ -113,10 +132,11 @@ function PortalContent() {
             onSelectSource={(id) => setSelectedSourceId(id)}
             selectedSourceId={selectedSourceId}
             onOpenReportAtCoords={(coords) => handleOpenReportModal(null, coords)}
+            canSubmitReport={!isOfficer}
           />
         )}
 
-        {activeTab === 'dashboard' && (
+        {activeTab === 'dashboard' && isOfficer && (
           <AuthorityDashboard
             sources={sources}
             onRefreshData={fetchSources}
@@ -134,18 +154,21 @@ function PortalContent() {
             sourceDetail={sourceDetail}
             onClose={() => setSelectedSourceId(null)}
             onReportForSource={(src) => handleOpenReportModal(src, null)}
+            canSubmitReport={!isOfficer}
           />
         )}
       </main>
 
-      <ReportModal
-        isOpen={reportModalOpen}
-        onClose={() => setReportModalOpen(false)}
-        sources={sources}
-        preselectedSource={reportPreselectedSource}
-        preselectedCoords={reportPreselectedCoords}
-        onSuccess={handleReportSuccess}
-      />
+      {!isOfficer && (
+        <ReportModal
+          isOpen={reportModalOpen}
+          onClose={() => setReportModalOpen(false)}
+          sources={sources}
+          preselectedSource={reportPreselectedSource}
+          preselectedCoords={reportPreselectedCoords}
+          onSuccess={handleReportSuccess}
+        />
+      )}
     </div>
   );
 }

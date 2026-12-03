@@ -19,6 +19,7 @@ export default function RiskMap({
   onSelectSource,
   selectedSourceId,
   onOpenReportAtCoords,
+  canSubmitReport = true,
 }) {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
@@ -172,7 +173,7 @@ export default function RiskMap({
     if (!map) return;
 
     const handleMapClick = (e) => {
-      if (!pinPickMode) return;
+      if (!pinPickMode || !canSubmitReport) return;
       const { lng, lat } = e.lngLat;
       setPinPickMode(false);
       onOpenReportAtCoords({
@@ -182,12 +183,12 @@ export default function RiskMap({
     };
 
     map.on('click', handleMapClick);
-    map.getCanvas().style.cursor = pinPickMode ? 'crosshair' : '';
+    map.getCanvas().style.cursor = pinPickMode && canSubmitReport ? 'crosshair' : '';
 
     return () => {
       map.off('click', handleMapClick);
     };
-  }, [pinPickMode, onOpenReportAtCoords]);
+  }, [pinPickMode, onOpenReportAtCoords, canSubmitReport]);
 
   // 4. Render Water Source Markers (Especially Highlighting High-Risk Points!)
   useEffect(() => {
@@ -534,36 +535,40 @@ export default function RiskMap({
             </span>
           </button>
 
-          {/* 3. Drop Pin or Report at Live GPS */}
-          <button
-            type="button"
-            onClick={() => setPinPickMode(!pinPickMode)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold shadow-lg border transition ${
-              pinPickMode
-                ? 'bg-amber-500 text-white border-amber-600 animate-pulse'
-                : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <Crosshair className="w-4 h-4 text-sky-600" />
-            {pinPickMode
-              ? 'Click anywhere on map to place new source pin...'
-              : 'Drop Pin on Map'}
-          </button>
+          {/* 3. Drop Pin or Report at Live GPS — reporter roles only */}
+          {canSubmitReport && (
+            <>
+              <button
+                type="button"
+                onClick={() => setPinPickMode(!pinPickMode)}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold shadow-lg border transition ${
+                  pinPickMode
+                    ? 'bg-amber-500 text-white border-amber-600 animate-pulse'
+                    : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <Crosshair className="w-4 h-4 text-sky-600" />
+                {pinPickMode
+                  ? 'Click anywhere on map to place new source pin...'
+                  : 'Drop Pin on Map'}
+              </button>
 
-          {userLocation && (
-            <button
-              type="button"
-              onClick={() =>
-                onOpenReportAtCoords({
-                  latitude: userLocation.latitude,
-                  longitude: userLocation.longitude,
-                })
-              }
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold shadow-lg border bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-700 transition"
-            >
-              <Navigation className="w-3.5 h-3.5" />
-              Report at My Live Location
-            </button>
+              {userLocation && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenReportAtCoords({
+                      latitude: userLocation.latitude,
+                      longitude: userLocation.longitude,
+                    })
+                  }
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold shadow-lg border bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-700 transition"
+                >
+                  <Navigation className="w-3.5 h-3.5" />
+                  Report at My Live Location
+                </button>
+              )}
+            </>
           )}
         </div>
 

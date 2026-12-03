@@ -172,7 +172,7 @@ foreach ($b in $bisBoxes) {
 }
 $g2.DrawString("Chronological Report History (2 Reports):", $hFont, $dark, 838, 528)
 $g2.DrawRectangle($borderPen, 838, 555, 504, 95)
-$g2.DrawString("Abhibhav Sharma (Field Tester) - TEST READING [VERIFIED]", $hFont, $dark, 850, 565)
+$g2.DrawString("Demo Field Tester - TEST READING [VERIFIED]", $hFont, $dark, 850, 565)
 $g2.DrawString("H2S strip test turned black within 18 hours indicating faecal coliform presence.", $bFont, $dark, 850, 590)
 $g2.DrawRectangle($borderPen, 838, 660, 504, 95)
 $g2.DrawString("Sunita Devi (Citizen) - SYMPTOM REPORT (11 Affected) [VERIFIED]", $hFont, $dark, 850, 670)
@@ -202,7 +202,7 @@ $g3.DrawString("Submit Report & Calculate Risk", $hFont, $white, 842, 706)
 $s3.Bmp.Save((Join-Path $outDir "3_citizen_symptom_modal.png"), [System.Drawing.Imaging.ImageFormat]::Png)
 
 # 4. Tester BIS IS 10500 Modal Screenshot
-$s4 = New-AppFrame "map" "Field Tester (Abhibhav Sharma)"
+$s4 = New-AppFrame "map" "Field Tester (Demo)"
 $g4 = $s4.G
 $g4.DrawImage($s1.Bmp, 0, 0)
 $g4.FillRectangle($dimBrush, 0, 62, 1360, 758)
@@ -285,11 +285,11 @@ $g6.DrawString("Search reports by ID (#1), source code (GN-WS-101), locality, re
 $g6.DrawString("Verification Status Filter:  [ All ]  [ Pending ]  [ Verified ]  [ Resolved ]  [ Rejected ]", $hFont, $dark, 780, 259)
 
 $rows = @(
-    @("Report #1 | GN-WS-101 | Kasna Village Handpump", "Abhibhav Sharma (Field Tester) | TEST READING", "H2S strip test positive for coliform; Nitrate 58 mg/L > 45 BIS limit.", "100/100", "VERIFIED"),
+    @("Report #1 | GN-WS-101 | Kasna Village Handpump", "Demo Field Tester | TEST READING", "H2S strip test positive for coliform; Nitrate 58 mg/L > 45 BIS limit.", "100/100", "VERIFIED"),
     @("Report #2 | GN-WS-101 | Kasna Village Handpump", "Sunita Devi (Citizen) | SYMPTOM REPORT", "Over 10 children and elderly residents suffered acute gastroenteritis.", "88.8/100", "VERIFIED"),
-    @("Report #3 | GN-WS-102 | Techzone-II Settlement Pump", "Abhibhav Sharma (Field Tester) | TEST READING", "High TDS (2340 mg/L) and elevated Fluoride (1.85 mg/L > 1.5 BIS limit).", "77/100", "PENDING"),
+    @("Report #3 | GN-WS-102 | Techzone-II Settlement Pump", "Demo Field Tester | TEST READING", "High TDS (2340 mg/L) and elevated Fluoride (1.85 mg/L > 1.5 BIS limit).", "77/100", "PENDING"),
     @("Report #4 | GN-WS-102 | Techzone-II Settlement Pump", "Mukesh Paswan (Citizen) | SYMPTOM REPORT", "Water tastes salty/metallic; 6 people complain of fluorosis & cramps.", "74.5/100", "PENDING"),
-    @("Report #7 | GN-WS-105 | Knowledge Park-III Tank", "Abhibhav Sharma (Field Tester) | TEST READING", "Post-cleaning verification test: all parameters within BIS IS 10500 limits.", "0/100", "RESOLVED")
+    @("Report #7 | GN-WS-105 | Knowledge Park-III Tank", "Demo Field Tester | TEST READING", "Post-cleaning verification test: all parameters within BIS IS 10500 limits.", "0/100", "RESOLVED")
 )
 $ry = 310
 foreach ($r in $rows) {

@@ -1,5 +1,5 @@
 """
-Generates the complete Milestone-2 Report Word Document (G315_capstone_milestone2.docx)
+Generates the complete Milestone-2 Report Word Document (G315_final_evaluation.docx)
 covering all 13 required deliverables with formatted tables, embedded UML/DFD/ER/Architecture
 diagrams, BIS IS 10500 specifications, validation test results, performance metrics,
 and live MVP screenshots.
@@ -11,8 +11,8 @@ from xml.sax.saxutils import escape
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DIAGRAMS_DIR = os.path.join(os.path.dirname(__file__), "diagrams")
 SCREENSHOTS_DIR = os.path.join(os.path.dirname(__file__), "screenshots")
-OUTPUT_DOCX_ROOT = os.path.join(ROOT_DIR, "G315_capstone_milestone2.docx")
-OUTPUT_DOCX_DOCS = os.path.join(os.path.dirname(__file__), "G315_capstone_milestone2.docx")
+OUTPUT_DOCX_ROOT = os.path.join(ROOT_DIR, "G315_final_evaluation.docx")
+OUTPUT_DOCX_DOCS = os.path.join(os.path.dirname(__file__), "G315_final_evaluation.docx")
 
 
 class DocxBuilder:
@@ -307,7 +307,7 @@ def build_report():
         "Milestone-2 Report: System Design, Working MVP/Prototype & Initial Validation",
         [
             "Group: G315 | Project Domain: Full-Stack Web & Geospatial Application (SDG 6 & SDG 3)",
-            "Team Members: Abhibhav Sharma (E23CSEU0416) & Shivam Upmanyu (E23CSEU0403)",
+            "Team Members: Shivam Upmanyu (E23CSEU0403)",
             "Target Region for MVP Pilot: Greater Noida / Gautam Buddha Nagar (Uttar Pradesh, India)",
         ],
     )

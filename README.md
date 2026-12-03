@@ -16,7 +16,7 @@ docker compose up --build
 
 Then open **http://localhost:5000** in your browser.
 
-- On first startup, the app automatically creates the PostgreSQL schema and seeds the 12 Greater Noida water sources, BIS IS 10500 reports, and PHED alerts.
+- On first startup, the app automatically creates the PostgreSQL schema and seeds the 16 Greater Noida water sources, BIS IS 10500 reports, and PHED alerts.
 - Subsequent restarts (`docker compose up`) preserve any new reports and uploaded images in Docker volumes (`postgres_data` and `uploads_data`).
 - To completely reset the database back to initial seed data:
   ```bash
@@ -40,11 +40,43 @@ Then open **http://localhost:5000** in your browser.
 
 ---
 
-## Pre-Seeded Demo Accounts (`password123` or 1-Click Role Switcher in Top Navbar)
+## Authentication: Phone + OTP (India only, +91)
 
-| Role | Name | Email | Password |
-| :--- | :--- | :--- | :--- |
-| **Citizen** | Ramesh Kumar | `citizen@jalsuraksha.in` | `password123` |
-| **Community Field Tester** | Abhibhav Sharma | `tester@jalsuraksha.in` | `password123` |
-| **PHED Authority Officer** | Er. Shivam Upmanyu | `authority@jalsuraksha.in` | `password123` |
-| **Platform Admin** | G315 Platform Admin | `admin@jalsuraksha.in` | `password123` |
+Login is **phone-first**: enter a 10-digit Indian mobile number, receive a 6-digit OTP, and verify.
+New numbers are automatically registered as **citizen** accounts. Only `authority` and `admin`
+accounts can open the PHED officer dashboard.
+
+In demo mode (`OTP_DEBUG=true`, the default for Docker Compose) the OTP is also shown in the login
+modal and printed in the server logs, so the app can be evaluated **without any external tool or
+paid SMS provider**. Accounts are created only *after* a correct OTP is verified.
+
+For production, set `OTP_DEBUG=false`, `SMS_MOCK=false`, and configure `SMS_API_URL` / `SMS_API_KEY`
+in the environment (see `backend/.env.example`). The adapter in
+`backend/src/services/smsService.js` works with Indian providers such as MSG91 and refuses to start
+sending OTPs if no provider is configured — it never silently falls back to logging a real OTP.
+
+## Pre-Seeded Demo Accounts (login with phone OTP)
+
+| Role | Name | Phone (+91) |
+| :--- | :--- | :--- |
+| **Citizen** | Ramesh Kumar | `98104 52101` |
+| **Community Field Tester** | Abhibhav Sharma | `98182 30416` |
+| **NGO Field Partner** | Jal Biradari NGO | `98110 00316` |
+| **PHED Authority Officer** | Er. Shivam Upmanyu | `99104 03000` |
+| **Platform Admin** | G315 Platform Admin | `98110 00315` |
+
+Click **Login with Phone OTP** in the navbar, pick a demo account (or type its number), then use
+the OTP shown in the modal.
+
+## Key Features
+
+- **Live risk map** with green / amber / red markers for 16 Greater Noida water sources.
+- **Citizen, field-tester and NGO reporting** with mandatory photo evidence.
+- **Geotagged evidence**: EXIF GPS is preferred; browser GPS is the fallback; otherwise the source
+  coordinates are used and clearly labelled as a fallback.
+- **BIS IS 10500 risk engine** with per-report and aggregate source scoring + confidence levels.
+- **Officer-only dashboard** (RBAC enforced in the API, not just hidden in the UI) with alert center,
+  report verification, treatment workflow, and a **Test Files & Evidence** tab where officers can
+  view geotags and download every uploaded file (or a CSV index) to their local machine.
+- **Automated PHED alerts** (in-app now; mock email transport, real SMTP-ready).
+

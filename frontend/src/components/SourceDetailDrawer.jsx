@@ -29,6 +29,7 @@ export default function SourceDetailDrawer({
   sourceDetail,
   onClose,
   onReportForSource,
+  canSubmitReport = true,
 }) {
   if (!sourceDetail || !sourceDetail.source) return null;
 
@@ -195,13 +196,15 @@ export default function SourceDetailDrawer({
               <FileText className="w-4 h-4 text-sky-600" />
               Community & Tester Report History ({reports.length})
             </h3>
-            <button
-              onClick={() => onReportForSource(source)}
-              className="flex items-center gap-1 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-lg shadow-sm"
-            >
-              <PlusCircle className="w-3.5 h-3.5" />
-              Add Report for Source
-            </button>
+            {canSubmitReport && (
+              <button
+                onClick={() => onReportForSource(source)}
+                className="flex items-center gap-1 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-lg shadow-sm"
+              >
+                <PlusCircle className="w-3.5 h-3.5" />
+                Add Report for Source
+              </button>
+            )}
           </div>
 
           <div className="space-y-3">
@@ -267,12 +270,18 @@ export default function SourceDetailDrawer({
                   )}
 
                   {rep.photo_url && (
-                    <div className="pt-1">
+                    <div className="pt-1 space-y-1">
                       <img
                         src={rep.photo_url}
                         alt="Submitted water evidence"
                         className="h-32 rounded-lg object-cover border border-slate-200"
                       />
+                      {rep.photo_latitude && rep.photo_longitude && (
+                        <div className="text-[10px] text-slate-500 font-mono">
+                          Geotag: {Number(rep.photo_latitude).toFixed(5)}, {Number(rep.photo_longitude).toFixed(5)}
+                          {rep.photo_geotag_source ? ` (${rep.photo_geotag_source})` : ''}
+                        </div>
+                      )}
                     </div>
                   )}
 
